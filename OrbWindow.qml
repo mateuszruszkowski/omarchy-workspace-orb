@@ -1,0 +1,254 @@
+import QtQuick
+import QtQuick.Controls as QQC
+import Quickshell
+import Quickshell.Wayland
+import qs.Commons as Commons
+
+PanelWindow {
+  id: root
+
+  required property var entries
+  required property int activeId
+  required property point savedPosition
+  property bool expanded: false
+  signal positionSaved(real nx, real ny)
+  signal chosen(int workspaceId)
+
+  readonly property int diameter: Commons.Style.space(42)
+  readonly property int maxX: Math.max(0, (screen?.width ?? 0) - diameter)
+  readonly property int maxY: Math.max(0, (screen?.height ?? 0) - diameter)
+  readonly property int orbX: pointer.dragging ? pointer.dragPosition.x : Math.round(savedPosition.x < 0
+    ? Math.max(0, maxX - Commons.Style.space(18)) : clamp(savedPosition.x, 0, 1) * maxX)
+  readonly property int orbY: pointer.dragging ? pointer.dragPosition.y : Math.round(savedPosition.y < 0
+    ? Math.min(maxY, Commons.Style.bar.sizeHorizontal + Commons.Style.space(14)) : clamp(savedPosition.y, 0, 1) * maxY)
+  readonly property color ink: Commons.Color.popups.text
+  readonly property color accent: Commons.Color.accent
+  readonly property string currentNumber: activeId > 0 ? Commons.I18n.formatNumber(activeId) : "·"
+  function clamp(value, low, high) { return Math.max(low, Math.min(high, value)) }
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  component Label: Text {
+    textFormat: Text.PlainText
+    color: root.ink
+    font.family: Commons.Style.font.family
+    font.pixelSize: Commons.Style.font.body
+    renderType: Text.NativeRendering
+  }
+  color: "transparent"
+  // Keep the layer mapped throughout a drag. Only the circle and its input
+  // region move, so the compositor has no window to animate on release.
+  anchors { top: true; left: true; bottom: true; right: true }
+  exclusionMode: ExclusionMode.Ignore
+  WlrLayershell.namespace: "matt-workspace-orb"
+  WlrLayershell.layer: WlrLayer.Overlay
+  WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+  mask: Region { item: knob; shape: RegionShape.Ellipse }
+
+  Rectangle {
+    id: knob
+    x: root.orbX
+    y: root.orbY
+    width: root.diameter
+    height: root.diameter
+    readonly property bool hot: pointer.containsMouse || root.expanded
+    radius: width / 2
+    color: Commons.Util.alpha(Commons.Color.background, hot ? 0.94 : 0.74)
+    border.width: 1
+    border.color: Commons.Util.alpha(root.accent, hot ? 0.93 : 0.55)
+    Accessible.role: Accessible.Button
+    Accessible.name: strings.t("orb.open").arg(root.currentNumber)
+    Accessible.onPressAction: root.expanded = !root.expanded
+    Label {
+      anchors.centerIn: parent
+      text: root.currentNumber
+      color: root.ink
+      font.pixelSize: Commons.Style.font.heading
+      font.weight: Font.DemiBold
+    }
+  }
+
+  MouseArea {
+    id: pointer
+    anchors.fill: parent
+    hoverEnabled: true
+    preventStealing: true
+    cursorShape: dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+    property point start
+    property point origin
+    property point dragPosition
+    property bool dragging: false
+    onPressed: function(event) {
+      start = Qt.point(event.x, event.y)
+      origin = Qt.point(root.orbX, root.orbY)
+      dragging = false
+    }
+    onPositionChanged: function(event) {
+      if (!pressed) return
+      const dx = event.x - start.x, dy = event.y - start.y
+      if (!dragging && Math.hypot(dx, dy) < Qt.styleHints.startDragDistance) return
+      dragPosition = Qt.point(root.clamp(origin.x + dx, 0, root.maxX),
+                          root.clamp(origin.y + dy, 0, root.maxY))
+      dragging = true
+    }
+    onReleased: function(event) {
+      if (dragging) {
+        const x = root.clamp(origin.x + event.x - start.x, 0, root.maxX)
+        const y = root.clamp(origin.y + event.y - start.y, 0, root.maxY)
+        root.positionSaved(x / Math.max(1, root.maxX), y / Math.max(1, root.maxY))
+        dragging = false
+      } else {
+        root.expanded = !root.expanded
+      }
+    }
+    onCanceled: dragging = false
+  }
+
+  onExpandedChanged: if (expanded) Qt.callLater(() => surface.forceActiveFocus())
+
+  PanelWindow {
+    id: overlay
+    screen: root.screen
+    visible: root.expanded
+    color: "transparent"
+    anchors { left: true; right: true; top: true; bottom: true }
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "matt-workspace-orb-popup"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: root.expanded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    Item {
+      id: surface
+      anchors.fill: parent
+      visible: root.expanded
+      focus: root.expanded
+      Keys.onEscapePressed: root.expanded = false
+      MouseArea { anchors.fill: parent; onClicked: root.expanded = false }
+
+      Rectangle {
+        id: card
+        readonly property int pad: Commons.Style.space(10)
+        readonly property int gap: Commons.Style.space(8)
+        readonly property int below: root.orbY + root.diameter + gap
+        readonly property int roomBelow: Math.max(0, surface.height - below - gap)
+        readonly property int roomAbove: Math.max(0, root.orbY - 2 * gap)
+        readonly property bool openBelow: naturalHeight <= roomBelow || roomBelow >= roomAbove
+        readonly property real naturalHeight: pad * 2 + header.height + gap + rows.implicitHeight
+        width: Math.min(Commons.Style.space(320), Math.max(1, surface.width - 2 * gap))
+        height: Math.min(naturalHeight, openBelow ? roomBelow : roomAbove)
+        x: root.clamp(root.orbX + root.diameter - width, gap, surface.width - width - gap)
+        y: openBelow ? below : root.orbY - gap - height
+        color: Commons.Util.alpha(Commons.Color.popups.background, 1)
+        border.width: 1
+        border.color: Commons.Util.alpha(Commons.Color.popups.border, 0.54)
+        radius: Commons.Style.space(14)
+        LayoutMirroring.enabled: Commons.I18n.rightToLeft
+        LayoutMirroring.childrenInherit: true
+        MouseArea { anchors.fill: parent }
+
+        Item {
+          id: header
+          anchors { top: parent.top; left: parent.left; right: parent.right; margins: card.pad }
+          height: Math.max(title.implicitHeight, output.implicitHeight) + Commons.Style.space(10)
+          Label {
+            id: title
+            anchors { left: parent.left; leftMargin: Commons.Style.space(6); verticalCenter: parent.verticalCenter }
+            text: strings.t("panel.title")
+            font.pixelSize: Commons.Style.font.title
+            font.weight: Font.DemiBold
+          }
+          Label {
+            id: output
+            anchors { left: title.right; right: parent.right; margins: Commons.Style.space(6); verticalCenter: parent.verticalCenter }
+            horizontalAlignment: Commons.I18n.rightToLeft ? Text.AlignLeft : Text.AlignRight
+            text: root.screen ? root.screen.name : ""
+            elide: Text.ElideRight
+            font.pixelSize: Commons.Style.font.bodySmall
+            color: Commons.Util.alpha(root.ink, 0.72)
+          }
+        }
+        Flickable {
+          id: list
+          anchors {
+            top: header.bottom; topMargin: card.gap
+            left: parent.left; right: parent.right; bottom: parent.bottom
+            leftMargin: card.pad; rightMargin: card.pad; bottomMargin: card.pad
+          }
+          clip: true
+          contentWidth: width
+          contentHeight: rows.implicitHeight
+          boundsBehavior: Flickable.StopAtBounds
+          flickableDirection: Flickable.VerticalFlick
+          QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AsNeeded }
+
+          Column {
+            id: rows
+            width: list.width
+            spacing: Commons.Style.space(4)
+            Repeater {
+              model: root.entries
+              Rectangle {
+                id: row
+                required property var modelData
+                readonly property bool current: modelData.id === root.activeId
+                width: rows.width
+                height: Math.max(Commons.Style.space(45), names.implicitHeight + Commons.Style.space(18))
+                radius: Commons.Style.space(8)
+                color: Commons.Util.alpha(current ? root.accent : root.ink, current ? 0.14 : rowMouse.containsMouse ? 0.09 : 0.035)
+                border.width: current ? 1 : 0
+                border.color: Commons.Util.alpha(root.accent, 0.40)
+                function selectWorkspace() {
+                  root.chosen(modelData.id)
+                }
+
+                Rectangle {
+                  id: badge
+                  anchors { left: parent.left; leftMargin: Commons.Style.space(8); verticalCenter: parent.verticalCenter }
+                  width: Math.max(Commons.Style.space(30), number.implicitWidth + Commons.Style.space(10))
+                  height: Commons.Style.space(28)
+                  radius: Commons.Style.space(6)
+                  color: Commons.Util.alpha(row.current ? root.accent : root.ink, row.current ? 0.18 : 0.07)
+                  Label {
+                    id: number
+                    anchors.centerIn: parent
+                    text: Commons.I18n.formatNumber(row.modelData.id)
+                    font.pixelSize: Commons.Style.font.subtitle
+                    font.weight: Font.DemiBold
+                    color: root.ink
+                  }
+                }
+                Label {
+                  id: names
+                  anchors { left: badge.right; right: parent.right; leftMargin: Commons.Style.space(11); rightMargin: Commons.Style.space(row.current ? 32 : 12); verticalCenter: parent.verticalCenter }
+                  readonly property bool occupied: row.modelData.apps.length > 0
+                  text: occupied ? row.modelData.apps.map(app => app.count > 1
+                    ? strings.t("row.count").arg(app.name).arg(Commons.I18n.formatNumber(app.count)) : app.name).join("  ·  ")
+                    : strings.t("row.empty")
+                  color: occupied ? root.ink : Commons.Util.alpha(root.ink, 0.70)
+                  wrapMode: Text.Wrap
+                }
+                Label {
+                  visible: row.current
+                  anchors { right: parent.right; rightMargin: Commons.Style.space(11); verticalCenter: parent.verticalCenter }
+                  text: "✓"
+                  color: root.accent
+                  font.pixelSize: Commons.Style.font.subtitle
+                }
+                MouseArea {
+                  id: rowMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: row.selectWorkspace()
+                  Accessible.role: Accessible.Button
+                  Accessible.name: strings.t("row.read").arg(Commons.I18n.formatNumber(row.modelData.id)).arg(names.text)
+                  Accessible.onPressAction: row.selectWorkspace()
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

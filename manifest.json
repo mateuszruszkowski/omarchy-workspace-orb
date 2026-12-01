@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "matt.workspace-orb",
+  "name": "Workspace Orb",
+  "version": "1.0.0",
+  "author": "matt",
+  "description": "A movable workspace and application picker on each monitor.",
+  "kinds": ["panel"],
+  "keepLoaded": true,
+  "entryPoints": { "panel": "Panel.qml" }
+}

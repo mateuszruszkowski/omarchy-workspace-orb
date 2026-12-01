@@ -1,0 +1,8 @@
+{
+  "orb.open": "Wybierz pulpit. Aktywny pulpit %1",
+  "panel.title": "Pulpity",
+  "row.empty": "Pusty pulpit",
+  "row.count": "%1 ×%2",
+  "row.read": "Pulpit %1, %2",
+  "unknownApp": "Aplikacja"
+}

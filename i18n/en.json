@@ -1,0 +1,8 @@
+{
+  "orb.open": "Choose a workspace. Current workspace %1",
+  "panel.title": "Workspaces",
+  "row.empty": "Empty workspace",
+  "row.count": "%1 ×%2",
+  "row.read": "Workspace %1, %2",
+  "unknownApp": "Application"
+}
