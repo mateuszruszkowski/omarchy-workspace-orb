@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons as Commons
@@ -45,11 +46,23 @@ PanelWindow {
   readonly property bool cardVisible: expanded || card.reveal > 0
   readonly property bool cursorOverFace: containsPoint(cursorLocal.x, cursorLocal.y)
   readonly property bool mouseOverFace: pointer.overFace
+  readonly property bool orbPressed: (pointer.pressed && pointer.startedOnOrb)
+                                    || (popupPointer.pressed && popupPointer.startedOnOrb)
   readonly property bool dwellReady: (preferences?.dwellEnabled ?? true) && mouseOverFace && previewOption === ""
                                      && !pointer.pressed && !popupPointer.pressed && !expanded && !dwellBlocked
 
+  function faceDistance(x, y) {
+    return Math.hypot(x - knob.x - knob.width / 2, y - knob.y - knob.height / 2) - knob.width / 2
+  }
   function containsPoint(x, y) {
-    return Math.hypot(x - knob.x - knob.width / 2, y - knob.y - knob.height / 2) <= knob.width / 2
+    return faceDistance(x, y) <= 0
+  }
+  function dismissIfDistant(x, y) {
+    if (!expanded || orbPressed || card.reveal < 1) return
+    const dx = Math.max(card.x - x, 0, x - card.x - card.width)
+    const dy = Math.max(card.y - y, 0, y - card.y - card.height)
+    const limit = 50
+    if (Math.hypot(dx, dy) > limit && faceDistance(x, y) > limit) expanded = false
   }
   function faceOrigin(position, size, extent) {
     return clamp(position + (diameter - size) / 2, 0, Math.max(0, extent - size))
@@ -64,8 +77,8 @@ PanelWindow {
     id: dwell
     interval: root.preferences?.dwellMs ?? Options.fields.dwellMs.initial
     running: root.dwellReady
-    onRunningChanged: countdown.restart()
-    onIntervalChanged: countdown.restart()
+    onRunningChanged: dwellRing.restart()
+    onIntervalChanged: dwellRing.restart()
     onTriggered: if (root.dwellReady) root.expanded = true
   }
   readonly property color ink: "#e5f7ed"
@@ -128,14 +141,9 @@ PanelWindow {
     Accessible.name: strings.t("orb.open").arg(root.currentNumber)
     Accessible.onPressAction: root.expanded = !root.expanded
 
-    Rectangle {
-      id: countdown
+    Item {
+      id: dwellRing
       anchors.fill: parent
-      anchors.margins: knob.border.width
-      radius: width / 2
-      rotation: 45
-      antialiasing: true
-      visible: progress > 0
       readonly property bool preview: root.previewOption === "dwellMs"
       property real progress: 0
       property double startedAt: 0
@@ -159,27 +167,42 @@ PanelWindow {
       onPreviewChanged: if (!dwell.running) restart()
       Connections {
         target: Commons.Style
-        function onReduceMotionChanged() { countdown.syncAnimation() }
+        function onReduceMotionChanged() { dwellRing.syncAnimation() }
       }
       NumberAnimation {
         id: dwellFill
-        target: countdown
+        target: dwellRing
         property: "progress"
         to: 1
         easing.type: Easing.Linear
       }
 
-      gradient: Gradient {
-        GradientStop {
-          position: 1 - countdown.progress
-          color: "#0086efb6"
+      Rectangle {
+        id: rim
+        anchors { fill: parent; margins: Commons.Style.space(4) }
+        radius: width / 2
+        color: "transparent"
+        border.width: 1
+        border.color: Commons.Util.alpha(root.rimColor, dwell.running || dwellRing.preview ? 0.45 : 0.22)
+      }
+      Shape {
+        anchors.fill: parent
+        visible: dwellRing.progress > 0 && !Commons.Style.reduceMotion
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+          fillColor: "transparent"
+          strokeColor: root.accent
+          strokeWidth: Math.max(1, Commons.Style.space(2))
+          capStyle: ShapePath.RoundCap
+          PathAngleArc {
+            centerX: knob.width / 2
+            centerY: knob.height / 2
+            radiusX: Math.max(0, (rim.width - 1) / 2)
+            radiusY: radiusX
+            startAngle: -90
+            sweepAngle: 360 * dwellRing.progress
+          }
         }
-        GradientStop {
-          position: 1 - countdown.progress + Math.min(countdown.progress / 3, 0.085)
-          color: "#a686efb6"
-        }
-        GradientStop { position: 1 - 0.6 * countdown.progress; color: "#a12bb96c" }
-        GradientStop { position: 1; color: "#bd0c603a" }
       }
     }
 
@@ -263,8 +286,16 @@ PanelWindow {
       focus: root.expanded
       Keys.onEscapePressed: root.expanded = false
       HoverHandler {
+        id: popupHover
         blocking: false
-        onHoveredChanged: if (!hovered && !popupPointer.pressed) root.expanded = false
+        function dismissAtPointer() {
+          if (hovered) root.dismissIfDistant(point.position.x, point.position.y)
+        }
+        onPointChanged: dismissAtPointer()
+        onHoveredChanged: {
+          if (hovered) Qt.callLater(dismissAtPointer)
+          else if (!popupPointer.pressed && !root.orbPressed) root.expanded = false
+        }
       }
       OrbPointer { id: popupPointer; insidePopup: true }
 
@@ -281,6 +312,7 @@ PanelWindow {
         readonly property bool openBelow: naturalHeight <= roomBelow || roomBelow >= roomAbove
         readonly property real naturalHeight: pad * 2 + header.height + gap + rows.implicitHeight
         property real reveal: root.expanded && !popupPointer.dragging ? 1 : 0
+        onRevealChanged: if (reveal === 1) popupHover.dismissAtPointer()
         Behavior on reveal {
           NumberAnimation {
             duration: Commons.Style.duration(root.expanded ? 180 : 120)
