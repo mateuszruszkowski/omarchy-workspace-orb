@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons as Commons
@@ -27,10 +28,20 @@ PanelWindow {
   readonly property real reach: diameter * (preferences?.reachPercent ?? 100) / 100
   readonly property real cursorDistance: Math.hypot(cursorLocal.x - orbX - diameter / 2,
                                                      cursorLocal.y - orbY - diameter / 2)
-  readonly property bool magnified: cursorDistance <= diameter / 2 + reach
+  readonly property string previewOption: preferences?.previewOption ?? ""
+  readonly property bool magnified: previewOption === "zoomPercent" || cursorDistance <= diameter / 2 + reach
                                     || pointer.containsMouse || pointer.pressed || expanded
-  readonly property int faceSize: Math.min(width, height, Math.round(diameter *
-      (magnified ? (preferences?.zoomPercent ?? 150) / 100 : 1)))
+  readonly property int zoomedDiameter: Math.round(diameter * (preferences?.zoomPercent ?? 150) / 100)
+  property real zoomAmount: magnified ? 1 : 0
+  Behavior on zoomAmount {
+    NumberAnimation {
+      duration: Commons.Style.duration(root.magnified ? 180 : 120)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Commons.Style.easeOut
+    }
+  }
+  readonly property real faceSize: Math.min(width, height, diameter + (zoomedDiameter - diameter) * zoomAmount)
+  readonly property bool cardVisible: expanded || card.reveal > 0
   readonly property bool cursorOverFace: containsPoint(cursorLocal.x, cursorLocal.y)
   readonly property bool mouseOverFace: pointer.containsMouse && containsPoint(pointer.mouseX, pointer.mouseY)
   readonly property bool dwellReady: (preferences?.dwellEnabled ?? true) && mouseOverFace
@@ -39,6 +50,9 @@ PanelWindow {
   function containsPoint(x, y) {
     return Math.hypot(x - knob.x - knob.width / 2, y - knob.y - knob.height / 2) <= knob.width / 2
   }
+  function faceOrigin(position, size, extent) {
+    return clamp(position + (diameter - size) / 2, 0, Math.max(0, extent - size))
+  }
   function rearmAfterExit() {
     if (!expanded && !pointer.pressed && !cursorOverFace && !mouseOverFace) dwellBlocked = false
   }
@@ -46,12 +60,19 @@ PanelWindow {
   onMouseOverFaceChanged: rearmAfterExit()
 
   Timer {
+    id: dwell
     interval: root.preferences?.dwellMs ?? 2000
     running: root.dwellReady
+    onRunningChanged: dwellRing.restart()
+    onIntervalChanged: dwellRing.restart()
     onTriggered: if (root.dwellReady) root.expanded = true
   }
-  readonly property color ink: Commons.Color.popups.text
-  readonly property color accent: Commons.Color.accent
+  readonly property color ink: "#e5f7ed"
+  readonly property color mutedInk: "#a9c2b5"
+  readonly property color accent: "#79dda9"
+  readonly property color rimColor: "#69b693"
+  readonly property color glassTop: "#152820"
+  readonly property color glassBottom: "#070e0b"
   readonly property string currentNumber: activeId > 0 ? Commons.I18n.formatNumber(activeId) : "·"
   function clamp(value, low, high) { return Math.max(low, Math.min(high, value)) }
 
@@ -75,25 +96,108 @@ PanelWindow {
   mask: Region { item: knob; shape: RegionShape.Ellipse }
 
   Rectangle {
+    visible: root.previewOption === "reachPercent"
+    width: root.diameter + 2 * root.reach
+    height: width
+    x: root.orbX + (root.diameter - width) / 2
+    y: root.orbY + (root.diameter - height) / 2
+    radius: width / 2
+    color: "transparent"
+    border.width: Math.max(1, Commons.Style.space(1))
+    border.color: Commons.Util.alpha(root.rimColor, 0.62)
+  }
+
+  Rectangle {
     id: knob
-    x: root.clamp(Math.round(root.orbX + (root.diameter - width) / 2), 0, root.width - width)
-    y: root.clamp(Math.round(root.orbY + (root.diameter - height) / 2), 0, root.height - height)
+    x: root.faceOrigin(root.orbX, width, root.width)
+    y: root.faceOrigin(root.orbY, height, root.height)
     width: root.faceSize
     height: root.faceSize
-    readonly property bool hot: pointer.containsMouse || root.expanded
+    readonly property bool hot: root.mouseOverFace || pointer.pressed || root.expanded
     radius: width / 2
+    readonly property real faceAlpha: hot ? Math.max(idleAlpha, 0.94) : idleAlpha
     readonly property real idleAlpha: (root.preferences?.idleOpacity ?? 74) / 100
-    color: Commons.Util.alpha(Commons.Color.background, hot ? Math.max(idleAlpha, 0.94) : idleAlpha)
+    gradient: Gradient {
+      GradientStop { position: 0; color: Commons.Util.alpha(root.glassTop, knob.faceAlpha) }
+      GradientStop { position: 1; color: Commons.Util.alpha(root.glassBottom, knob.faceAlpha) }
+    }
     border.width: 1
-    border.color: Commons.Util.alpha(root.accent, hot ? 0.93 : 0.55)
+    border.color: Commons.Util.alpha(root.rimColor, hot ? 0.92 : 0.65)
     Accessible.role: Accessible.Button
     Accessible.name: strings.t("orb.open").arg(root.currentNumber)
     Accessible.onPressAction: root.expanded = !root.expanded
+
+    Item {
+      id: dwellRing
+      anchors.fill: parent
+      readonly property bool preview: root.previewOption === "dwellMs"
+      property real progress: 0
+      property double startedAt: 0
+
+      function restart() {
+        startedAt = Date.now()
+        syncAnimation()
+      }
+
+      function syncAnimation() {
+        // The timer owns activation. This animation also serves the settings preview.
+        dwellFill.stop()
+        progress = 0
+        if ((!dwell.running && !preview) || Commons.Style.reduceMotion) return
+        const elapsed = root.clamp(Date.now() - startedAt, 0, dwell.interval)
+        progress = elapsed / dwell.interval
+        dwellFill.duration = Commons.Style.duration(dwell.interval - elapsed)
+        if (dwellFill.duration > 0) dwellFill.start()
+      }
+
+      onPreviewChanged: if (!dwell.running) restart()
+      Connections {
+        target: Commons.Style
+        function onReduceMotionChanged() { dwellRing.syncAnimation() }
+      }
+      NumberAnimation {
+        id: dwellFill
+        target: dwellRing
+        property: "progress"
+        to: 1
+        easing.type: Easing.Linear
+      }
+
+      Rectangle {
+        id: rim
+        anchors { fill: parent; margins: Commons.Style.space(4) }
+        radius: width / 2
+        color: "transparent"
+        border.width: 1
+        border.color: Commons.Util.alpha(root.rimColor, dwell.running || dwellRing.preview ? 0.45 : 0.22)
+      }
+      Shape {
+        anchors.fill: parent
+        visible: dwellRing.progress > 0 && !Commons.Style.reduceMotion
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+          fillColor: "transparent"
+          strokeColor: root.accent
+          strokeWidth: Math.max(1, Commons.Style.space(2))
+          capStyle: ShapePath.RoundCap
+          PathAngleArc {
+            centerX: knob.width / 2
+            centerY: knob.height / 2
+            radiusX: Math.max(0, (rim.width - 1) / 2)
+            radiusY: radiusX
+            startAngle: -90
+            sweepAngle: 360 * dwellRing.progress
+          }
+        }
+      }
+    }
+
     Label {
       anchors.centerIn: parent
       text: root.currentNumber
-      color: root.ink
-      font.pixelSize: Math.max(1, Math.round(Commons.Style.font.heading * knob.width / Commons.Style.space(42)))
+      style: Text.Outline
+      styleColor: root.glassBottom
+      font.pixelSize: Math.max(1, Math.round(Commons.Style.font.heading * root.diameter / Commons.Style.space(42)))
       font.weight: Font.DemiBold
     }
   }
@@ -139,24 +243,26 @@ PanelWindow {
     // Closing a popup returns pointer focus to the orb even without a mouse move.
     // Wait for an actual exit before a stationary pointer can open it again.
     dwellBlocked = expanded || cursorOverFace || mouseOverFace
-    if (expanded) Qt.callLater(() => surface.forceActiveFocus())
+    if (expanded) Qt.callLater(() => { if (expanded) surface.forceActiveFocus() })
   }
 
   PanelWindow {
     id: overlay
     screen: root.screen
-    visible: root.expanded
+    visible: root.cardVisible
     color: "transparent"
     anchors { left: true; right: true; top: true; bottom: true }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "matt-workspace-orb-popup"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: root.expanded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    // Let clicks reach the desktop while the card fades out.
+    mask: Region { item: root.expanded ? surface : null }
 
     Item {
       id: surface
       anchors.fill: parent
-      visible: root.expanded
+      enabled: root.expanded
       focus: root.expanded
       Keys.onEscapePressed: root.expanded = false
       MouseArea { anchors.fill: parent; onClicked: root.expanded = false }
@@ -165,18 +271,39 @@ PanelWindow {
         id: card
         readonly property int pad: Commons.Style.space(10)
         readonly property int gap: Commons.Style.space(8)
-        readonly property int below: knob.y + knob.height + gap
-        readonly property int roomBelow: Math.max(0, surface.height - below - gap)
-        readonly property int roomAbove: Math.max(0, knob.y - 2 * gap)
+        readonly property int anchorSize: Math.min(surface.width, surface.height, root.zoomedDiameter)
+        readonly property real anchorLeft: root.faceOrigin(root.orbX, anchorSize, surface.width)
+        readonly property real anchorTop: root.faceOrigin(root.orbY, anchorSize, surface.height)
+        readonly property real below: anchorTop + anchorSize + gap
+        readonly property real roomBelow: Math.max(0, surface.height - below - gap)
+        readonly property real roomAbove: Math.max(0, anchorTop - 2 * gap)
         readonly property bool openBelow: naturalHeight <= roomBelow || roomBelow >= roomAbove
         readonly property real naturalHeight: pad * 2 + header.height + gap + rows.implicitHeight
+        property real reveal: root.expanded ? 1 : 0
+        Behavior on reveal {
+          NumberAnimation {
+            duration: Commons.Style.duration(root.expanded ? 180 : 120)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Commons.Style.easeOut
+          }
+        }
+        opacity: reveal
+        transform: Scale {
+          origin.x: root.clamp(card.anchorLeft + card.anchorSize / 2 - card.x, 0, card.width)
+          origin.y: card.openBelow ? 0 : card.height
+          xScale: 0.97 + 0.03 * card.reveal
+          yScale: xScale
+        }
         width: Math.min(Commons.Style.space(320), Math.max(1, surface.width - 2 * gap))
         height: Math.min(naturalHeight, openBelow ? roomBelow : roomAbove)
-        x: root.clamp(knob.x + knob.width - width, gap, surface.width - width - gap)
-        y: openBelow ? below : knob.y - gap - height
-        color: Commons.Util.alpha(Commons.Color.popups.background, 1)
+        x: root.clamp(anchorLeft + anchorSize - width, gap, surface.width - width - gap)
+        y: openBelow ? below : anchorTop - gap - height
+        gradient: Gradient {
+          GradientStop { position: 0; color: root.glassTop }
+          GradientStop { position: 1; color: root.glassBottom }
+        }
         border.width: 1
-        border.color: Commons.Util.alpha(Commons.Color.popups.border, 0.54)
+        border.color: Commons.Util.alpha(root.rimColor, 0.56)
         radius: Commons.Style.space(14)
         LayoutMirroring.enabled: Commons.I18n.rightToLeft
         LayoutMirroring.childrenInherit: true
@@ -200,7 +327,7 @@ PanelWindow {
             text: root.screen ? root.screen.name : ""
             elide: Text.ElideRight
             font.pixelSize: Commons.Style.font.bodySmall
-            color: Commons.Util.alpha(root.ink, 0.72)
+            color: root.mutedInk
           }
         }
         Flickable {
@@ -250,7 +377,7 @@ PanelWindow {
                     text: Commons.I18n.formatNumber(row.modelData.id)
                     font.pixelSize: Commons.Style.font.subtitle
                     font.weight: Font.DemiBold
-                    color: root.ink
+                    color: row.current ? root.accent : root.ink
                   }
                 }
                 Label {
@@ -260,7 +387,7 @@ PanelWindow {
                   text: occupied ? row.modelData.apps.map(app => app.count > 1
                     ? strings.t("row.count").arg(app.name).arg(Commons.I18n.formatNumber(app.count)) : app.name).join("  ·  ")
                     : strings.t("row.empty")
-                  color: occupied ? root.ink : Commons.Util.alpha(root.ink, 0.70)
+                  color: occupied ? root.ink : root.mutedInk
                   wrapMode: Text.Wrap
                 }
                 Label {

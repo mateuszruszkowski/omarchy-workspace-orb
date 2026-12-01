@@ -46,9 +46,14 @@ Ui.BarWidget {
     required property int increment
     required property string unitKey
     readonly property int current: root.preferences ? Number(root.preferences[option]) : low
-    readonly property int shown: range.dragging ? snapped(range.liveValue) : current
+    readonly property bool previewing: root.popupOpen && enabled && range.dragging
     readonly property string displayValue: strings.t(unitKey).arg(
-      Commons.I18n.formatNumber(option === "dwellMs" ? shown / 1000 : shown))
+      Commons.I18n.formatNumber(option === "dwellMs" ? current / 1000 : current))
+    onPreviewingChanged: {
+      if (previewing) root.preferences?.beginPreview(row)
+      else root.preferences?.endPreview(row)
+    }
+    Component.onDestruction: root.preferences?.endPreview(row)
     function snapped(value) {
       return Math.max(low, Math.min(high, low + Math.round((value - low) / increment) * increment))
     }
@@ -97,6 +102,7 @@ Ui.BarWidget {
           event.accepted = true
         }
       }
+      onMoved: next => row.commit(next)
       onReleased: next => row.commit(next)
     }
   }

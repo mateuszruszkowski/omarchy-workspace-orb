@@ -11,10 +11,17 @@ Item {
     readonly property int idleOpacity: Options.normalize("idleOpacity", store.idleOpacity)
     readonly property int dwellMs: Options.normalize("dwellMs", store.dwellMs)
     readonly property bool dwellEnabled: store.dwellEnabled
+    property Item previewOwner: null
+    readonly property string previewOption: previewOwner?.option ?? ""
+
+    function beginPreview(owner) { previewOwner = owner }
+    function endPreview(owner) {
+        if (previewOwner === owner) previewOwner = null
+    }
 
     function setOption(key, value) {
         const bounded = Options.normalize(key, value)
-        if (bounded !== undefined) store[key] = bounded
+        if (bounded !== undefined && store[key] !== bounded) store[key] = bounded
     }
     function resetOptions() {
         for (const key of Object.keys(Options.fields)) setOption(key, Options.fields[key].initial)

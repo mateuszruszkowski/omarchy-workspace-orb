@@ -61,7 +61,7 @@ Item {
             cursorLocal: monitor ? Qt.point(cursor.position.x - monitor.x, cursor.position.y - monitor.y)
                                  : Qt.point(-100000, -100000)
             activeId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
-            entries: expanded ? Workspaces.rowsFor(monitor, root.rules, Hyprland.workspaces.values,
+            entries: cardVisible ? Workspaces.rowsFor(monitor, root.rules, Hyprland.workspaces.values,
                                                    Hyprland.toplevels.values, root.applicationName) : []
             savedPosition: placement.relativePosition
             Settings {
@@ -79,7 +79,7 @@ Item {
                 Hyprland.refreshToplevels()
             }
             onChosen: workspaceId => {
-                if (!Number.isInteger(workspaceId) || workspaceId < 1 ||
+                if (!expanded || !Number.isInteger(workspaceId) || workspaceId < 1 ||
                     !entries.some(row => row.id === workspaceId)) return
                 Hyprland.dispatch(Hyprland.usingLua ? 'hl.dsp.focus({ workspace = "' + workspaceId + '" })'
                                                     : "workspace " + workspaceId)
