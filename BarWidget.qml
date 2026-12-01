@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as QQC
 import qs.Commons as Commons
 import qs.Ui as Ui
+import "Options.js" as Options
 
 Ui.BarWidget {
   id: root
@@ -47,8 +48,9 @@ Ui.BarWidget {
     required property string unitKey
     readonly property int current: root.preferences ? Number(root.preferences[option]) : low
     readonly property bool previewing: root.popupOpen && enabled && range.dragging
-    readonly property string displayValue: strings.t(unitKey).arg(
-      Commons.I18n.formatNumber(option === "dwellMs" ? current / 1000 : current))
+    readonly property string displayValue: option === "dwellMs" && current === 0
+      ? strings.t("settings.immediate") : strings.t(unitKey).arg(
+        Commons.I18n.formatNumber(option === "dwellMs" ? current / 1000 : current))
     onPreviewingChanged: {
       if (previewing) root.preferences?.beginPreview(row)
       else root.preferences?.endPreview(row)
@@ -168,7 +170,9 @@ Ui.BarWidget {
         OptionRow {
           enabled: !!root.preferences?.dwellEnabled
           option: "dwellMs"; title: strings.t("settings.delay"); unitKey: "settings.seconds"
-          low: 500; high: 5000; increment: 250
+          low: Options.fields.dwellMs.min
+          high: Options.fields.dwellMs.max
+          increment: Options.fields.dwellMs.step
         }
         Ui.Button {
           focusable: true

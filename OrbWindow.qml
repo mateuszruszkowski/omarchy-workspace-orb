@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Controls as QQC
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons as Commons
+import "Options.js" as Options
 
 PanelWindow {
   id: root
@@ -21,16 +21,17 @@ PanelWindow {
   readonly property int diameter: Commons.Style.space(preferences?.baseSize ?? 42)
   readonly property int maxX: Math.max(0, (screen?.width ?? 0) - diameter)
   readonly property int maxY: Math.max(0, (screen?.height ?? 0) - diameter)
-  readonly property int orbX: pointer.dragging ? pointer.dragPosition.x : Math.round(savedPosition.x < 0
+  readonly property OrbPointer activeDrag: popupPointer.dragging ? popupPointer : pointer.dragging ? pointer : null
+  readonly property int orbX: activeDrag ? activeDrag.dragPosition.x : Math.round(savedPosition.x < 0
     ? Math.max(0, maxX - Commons.Style.space(18)) : clamp(savedPosition.x, 0, 1) * maxX)
-  readonly property int orbY: pointer.dragging ? pointer.dragPosition.y : Math.round(savedPosition.y < 0
+  readonly property int orbY: activeDrag ? activeDrag.dragPosition.y : Math.round(savedPosition.y < 0
     ? Math.min(maxY, Commons.Style.bar.sizeHorizontal + Commons.Style.space(14)) : clamp(savedPosition.y, 0, 1) * maxY)
   readonly property real reach: diameter * (preferences?.reachPercent ?? 100) / 100
   readonly property real cursorDistance: Math.hypot(cursorLocal.x - orbX - diameter / 2,
                                                      cursorLocal.y - orbY - diameter / 2)
   readonly property string previewOption: preferences?.previewOption ?? ""
   readonly property bool magnified: previewOption === "zoomPercent" || cursorDistance <= diameter / 2 + reach
-                                    || pointer.containsMouse || pointer.pressed || expanded
+                                    || pointer.containsMouse || pointer.pressed || popupPointer.pressed || expanded
   readonly property int zoomedDiameter: Math.round(diameter * (preferences?.zoomPercent ?? 150) / 100)
   property real zoomAmount: magnified ? 1 : 0
   Behavior on zoomAmount {
@@ -43,9 +44,9 @@ PanelWindow {
   readonly property real faceSize: Math.min(width, height, diameter + (zoomedDiameter - diameter) * zoomAmount)
   readonly property bool cardVisible: expanded || card.reveal > 0
   readonly property bool cursorOverFace: containsPoint(cursorLocal.x, cursorLocal.y)
-  readonly property bool mouseOverFace: pointer.containsMouse && containsPoint(pointer.mouseX, pointer.mouseY)
-  readonly property bool dwellReady: (preferences?.dwellEnabled ?? true) && mouseOverFace
-                                     && !pointer.pressed && !pointer.dragging && !expanded && !dwellBlocked
+  readonly property bool mouseOverFace: pointer.overFace
+  readonly property bool dwellReady: (preferences?.dwellEnabled ?? true) && mouseOverFace && previewOption === ""
+                                     && !pointer.pressed && !popupPointer.pressed && !expanded && !dwellBlocked
 
   function containsPoint(x, y) {
     return Math.hypot(x - knob.x - knob.width / 2, y - knob.y - knob.height / 2) <= knob.width / 2
@@ -54,17 +55,17 @@ PanelWindow {
     return clamp(position + (diameter - size) / 2, 0, Math.max(0, extent - size))
   }
   function rearmAfterExit() {
-    if (!expanded && !pointer.pressed && !cursorOverFace && !mouseOverFace) dwellBlocked = false
+    if (!expanded && !pointer.pressed && !popupPointer.pressed && !cursorOverFace && !mouseOverFace) dwellBlocked = false
   }
   onCursorOverFaceChanged: rearmAfterExit()
   onMouseOverFaceChanged: rearmAfterExit()
 
   Timer {
     id: dwell
-    interval: root.preferences?.dwellMs ?? 2000
+    interval: root.preferences?.dwellMs ?? Options.fields.dwellMs.initial
     running: root.dwellReady
-    onRunningChanged: dwellRing.restart()
-    onIntervalChanged: dwellRing.restart()
+    onRunningChanged: countdown.restart()
+    onIntervalChanged: countdown.restart()
     onTriggered: if (root.dwellReady) root.expanded = true
   }
   readonly property color ink: "#e5f7ed"
@@ -127,9 +128,12 @@ PanelWindow {
     Accessible.name: strings.t("orb.open").arg(root.currentNumber)
     Accessible.onPressAction: root.expanded = !root.expanded
 
-    Item {
-      id: dwellRing
+    Rectangle {
+      id: countdown
       anchors.fill: parent
+      anchors.margins: knob.border.width
+      radius: width / 2
+      visible: progress > 0
       readonly property bool preview: root.previewOption === "dwellMs"
       property real progress: 0
       property double startedAt: 0
@@ -143,52 +147,37 @@ PanelWindow {
         // The timer owns activation. This animation also serves the settings preview.
         dwellFill.stop()
         progress = 0
-        if ((!dwell.running && !preview) || Commons.Style.reduceMotion) return
+        if (dwell.interval === 0 || (!dwell.running && !preview) || Commons.Style.reduceMotion) return
         const elapsed = root.clamp(Date.now() - startedAt, 0, dwell.interval)
         progress = elapsed / dwell.interval
-        dwellFill.duration = Commons.Style.duration(dwell.interval - elapsed)
+        dwellFill.duration = dwell.interval - elapsed
         if (dwellFill.duration > 0) dwellFill.start()
       }
 
       onPreviewChanged: if (!dwell.running) restart()
       Connections {
         target: Commons.Style
-        function onReduceMotionChanged() { dwellRing.syncAnimation() }
+        function onReduceMotionChanged() { countdown.syncAnimation() }
       }
       NumberAnimation {
         id: dwellFill
-        target: dwellRing
+        target: countdown
         property: "progress"
         to: 1
         easing.type: Easing.Linear
       }
 
-      Rectangle {
-        id: rim
-        anchors { fill: parent; margins: Commons.Style.space(4) }
-        radius: width / 2
-        color: "transparent"
-        border.width: 1
-        border.color: Commons.Util.alpha(root.rimColor, dwell.running || dwellRing.preview ? 0.45 : 0.22)
-      }
-      Shape {
-        anchors.fill: parent
-        visible: dwellRing.progress > 0 && !Commons.Style.reduceMotion
-        preferredRendererType: Shape.CurveRenderer
-        ShapePath {
-          fillColor: "transparent"
-          strokeColor: root.accent
-          strokeWidth: Math.max(1, Commons.Style.space(2))
-          capStyle: ShapePath.RoundCap
-          PathAngleArc {
-            centerX: knob.width / 2
-            centerY: knob.height / 2
-            radiusX: Math.max(0, (rim.width - 1) / 2)
-            radiusY: radiusX
-            startAngle: -90
-            sweepAngle: 360 * dwellRing.progress
-          }
+      gradient: Gradient {
+        GradientStop {
+          position: 1 - countdown.progress
+          color: "#006aeea6"
         }
+        GradientStop {
+          position: 1 - countdown.progress + Math.min(countdown.progress / 3, 0.07)
+          color: "#b06aeea6"
+        }
+        GradientStop { position: 1 - 0.6 * countdown.progress; color: "#9930c575" }
+        GradientStop { position: 1; color: "#b010884d" }
       }
     }
 
@@ -202,23 +191,27 @@ PanelWindow {
     }
   }
 
-  MouseArea {
-    id: pointer
+  component OrbPointer: MouseArea {
+    property bool insidePopup: false
     anchors.fill: parent
     hoverEnabled: true
     preventStealing: true
-    cursorShape: dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+    cursorShape: dragging ? Qt.ClosedHandCursor
+      : !insidePopup || overFace ? Qt.OpenHandCursor : Qt.ArrowCursor
+    readonly property bool overFace: containsMouse && root.containsPoint(mouseX, mouseY)
     property point start
     property point origin
     property point dragPosition
     property bool dragging: false
+    property bool startedOnOrb: false
     onPressed: function(event) {
+      startedOnOrb = !insidePopup || root.containsPoint(event.x, event.y)
       start = Qt.point(event.x, event.y)
       origin = Qt.point(root.orbX, root.orbY)
       dragging = false
     }
     onPositionChanged: function(event) {
-      if (!pressed) return
+      if (!pressed || !startedOnOrb) return
       const dx = event.x - start.x, dy = event.y - start.y
       if (!dragging && Math.hypot(dx, dy) < Qt.styleHints.startDragDistance) return
       dragPosition = Qt.point(root.clamp(origin.x + dx, 0, root.maxX),
@@ -231,41 +224,47 @@ PanelWindow {
         const x = root.clamp(origin.x + event.x - start.x, 0, root.maxX)
         const y = root.clamp(origin.y + event.y - start.y, 0, root.maxY)
         root.positionSaved(x / Math.max(1, root.maxX), y / Math.max(1, root.maxY))
+        if (insidePopup) root.expanded = false
         dragging = false
       } else {
-        root.expanded = !root.expanded
+        root.expanded = !insidePopup && !root.expanded
       }
     }
     onCanceled: dragging = false
   }
+  OrbPointer { id: pointer }
 
   onExpandedChanged: {
     // Closing a popup returns pointer focus to the orb even without a mouse move.
     // Wait for an actual exit before a stationary pointer can open it again.
-    dwellBlocked = expanded || cursorOverFace || mouseOverFace
+    dwellBlocked = expanded || cursorOverFace || mouseOverFace || popupPointer.overFace
     if (expanded) Qt.callLater(() => { if (expanded) surface.forceActiveFocus() })
   }
 
   PanelWindow {
     id: overlay
     screen: root.screen
-    visible: root.cardVisible
+    visible: root.cardVisible || popupPointer.pressed
     color: "transparent"
     anchors { left: true; right: true; top: true; bottom: true }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "matt-workspace-orb-popup"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.expanded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: root.expanded ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     // Let clicks reach the desktop while the card fades out.
-    mask: Region { item: root.expanded ? surface : null }
+    mask: Region { item: surface.enabled ? surface : null }
 
     Item {
       id: surface
       anchors.fill: parent
-      enabled: root.expanded
+      enabled: root.expanded || popupPointer.pressed
       focus: root.expanded
       Keys.onEscapePressed: root.expanded = false
-      MouseArea { anchors.fill: parent; onClicked: root.expanded = false }
+      HoverHandler {
+        blocking: false
+        onHoveredChanged: if (!hovered && !popupPointer.pressed) root.expanded = false
+      }
+      OrbPointer { id: popupPointer; insidePopup: true }
 
       Rectangle {
         id: card
@@ -279,7 +278,7 @@ PanelWindow {
         readonly property real roomAbove: Math.max(0, anchorTop - 2 * gap)
         readonly property bool openBelow: naturalHeight <= roomBelow || roomBelow >= roomAbove
         readonly property real naturalHeight: pad * 2 + header.height + gap + rows.implicitHeight
-        property real reveal: root.expanded ? 1 : 0
+        property real reveal: root.expanded && !popupPointer.dragging ? 1 : 0
         Behavior on reveal {
           NumberAnimation {
             duration: Commons.Style.duration(root.expanded ? 180 : 120)

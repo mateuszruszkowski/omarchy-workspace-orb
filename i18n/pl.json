@@ -17,5 +17,6 @@
   "settings.pixels": "%1 px",
   "settings.percent": "%1%",
   "settings.diameters": "%1% średnicy",
-  "settings.seconds": "%1 s"
+  "settings.seconds": "%1 s",
+  "settings.immediate": "Od razu"
 }

@@ -10,6 +10,7 @@ Item {
     property point position: Qt.point(-100000, -100000)
     property double lastMoved: 0
     property bool failed: false
+    property bool trackingPopup: false
 
     IdleMonitor { id: idle; enabled: root.enabled; timeout: 8; respectInhibitors: false }
 
@@ -41,7 +42,8 @@ Item {
         running: root.enabled && !idle.isIdle && root.instance !== "" && root.runtime !== ""
         repeat: true
         triggeredOnStart: true
-        interval: root.failed ? 2500 : root.lastMoved && sampleTime - root.lastMoved < 900 ? 75 : 200
+        interval: root.failed ? 2500 : root.trackingPopup ? 32
+            : root.lastMoved && sampleTime - root.lastMoved < 900 ? 75 : 200
         property double sampleTime: 0
         onTriggered: {
             sampleTime = Date.now()

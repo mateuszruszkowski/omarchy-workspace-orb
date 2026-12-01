@@ -11,6 +11,7 @@ const json = file => JSON.parse(read(file))
 const script = (file, symbol) => vm.runInNewContext(read(file) + "\n" + symbol)
 const rowsFor = script("Workspaces.js", "rowsFor")
 const normalize = script("Options.js", "normalize")
+const fields = script("Options.js", "fields")
 const laptop = { name: "eDP-1", description: "Internal display", activeWorkspace: { id: 3 } }
 const external = { name: "DP-1", description: "External display", activeWorkspace: { id: 2 } }
 
@@ -49,10 +50,19 @@ test("interaction settings bound persisted values and reject unknown keys", () =
     assert.equal(normalize("idleOpacity", 130), 100)
     assert.equal(normalize("reachPercent", 0), 0)
     assert.equal(normalize("zoomPercent", 142.6), 143)
-    assert.equal(normalize("dwellMs", Infinity), 2000)
-    assert.equal(normalize("dwellMs", 2501), 2501)
     assert.equal(normalize("dwellEnabled", false), false)
     assert.equal(normalize("__proto__", true), undefined)
+})
+
+test("hover delay accepts immediate activation and preserves valid legacy values", () => {
+    assert.equal(normalize("dwellMs", undefined), 1000)
+    assert.equal(normalize("dwellMs", Infinity), 1000)
+    assert.equal(normalize("dwellMs", 2501), 1000)
+    assert.equal(normalize("dwellMs", -1), 0)
+    assert.equal(normalize("dwellMs", 0), 0)
+    assert.equal(normalize("dwellMs", 500), 500)
+    assert.equal(normalize("dwellMs", 750), 750)
+    assert.equal(fields.dwellMs.step, 100)
 })
 
 test("manifest entry points exist and releases match the manifest version", () => {

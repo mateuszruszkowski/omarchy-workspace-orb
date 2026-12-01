@@ -3,7 +3,7 @@ const fields = {
     reachPercent: { initial: 100,  min: 0,   max: 250 },
     zoomPercent:  { initial: 150,  min: 100, max: 200 },
     idleOpacity:  { initial: 74,   min: 20,  max: 100 },
-    dwellMs:      { initial: 2000, min: 500, max: 5000 },
+    dwellMs:      { initial: 1000, min: 0,   max: 1000, step: 100 },
     dwellEnabled: { initial: true }
 }
 
