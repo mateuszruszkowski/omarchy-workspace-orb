@@ -1,0 +1,25 @@
+# Working on Workspace Orb
+
+The repository root is an installable Omarchy plugin. Keep the ID `matt.workspace-orb` stable so existing shell configuration and installations continue to work.
+
+## Where to make changes
+
+- `Panel.qml` maps Hyprland state to one orb per output, persists positions and dispatches numeric workspace choices. `Workspaces.js` combines live workspace ownership, rules and applications.
+- `OrbWindow.qml` owns the visible circle, its circular input region, dragging and the workspace card. Keep saved coordinates relative to the resting diameter. During a drag, the same Wayland layer stays mapped through release.
+- `CursorPosition.qml` samples the compositor’s cursor position once for all outputs. This allows nearby pointer motion to enlarge the orb while clicks outside its visible area still reach the desktop.
+- `Preferences.qml` owns persistent interaction settings. `Options.js` defines defaults and bounds. `BarWidget.qml` edits those settings for all monitors.
+- Add user-facing strings to both files in `i18n/`. Render application names as plain text. For test fixtures and screenshots, use synthetic names and sample workspaces.
+
+## Verify a change
+
+Run `node --test` and `omarchy plugin validate .` from the repository root. CI runs the Node tests for pushes and pull requests. Check visible or input-related changes on a running Omarchy desktop as well.
+
+1. On two outputs with distinct workspace assignments, select an empty workspace from each orb. Check that the other monitor keeps its workspace. Return both to their original workspaces.
+2. Approach the orb, click in the transparent area outside its visible boundary, then click its enlarged edge. Check which application receives each click.
+3. Hover briefly and leave, then hover for the full delay. Dismiss with Esc while still over the orb and confirm it stays closed until a new hover. Repeat with hover activation disabled.
+4. Drag to an edge and release. Look for any positional jump or drop animation. Open the list there and verify that it fits on screen.
+5. Change a setting from the clock icon. Check both monitors, restart or reload the plugin in a test session, and verify that preferences and positions persist.
+
+## Release
+
+Set `manifest.json` to the intended semantic version. Run the checks and review the public files for local machine data. Tag the tested commit as `v<version>` and create a GitHub Release from that tag. Verify the tag, release and default-branch CI before announcing it.

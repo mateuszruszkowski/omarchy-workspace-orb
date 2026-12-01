@@ -4,5 +4,18 @@
   "row.empty": "Empty workspace",
   "row.count": "%1 ×%2",
   "row.read": "Workspace %1, %2",
-  "unknownApp": "Application"
+  "unknownApp": "Application",
+  "settings.open": "Workspace Orb settings",
+  "settings.title": "Workspace Orb",
+  "settings.size": "Orb diameter",
+  "settings.opacity": "Idle opacity",
+  "settings.reach": "Distance from edge",
+  "settings.zoom": "Size on approach",
+  "settings.dwell": "Open menu on hover",
+  "settings.delay": "Hover delay",
+  "settings.reset": "Restore defaults",
+  "settings.pixels": "%1 px",
+  "settings.percent": "%1%",
+  "settings.diameters": "%1% of diameter",
+  "settings.seconds": "%1 s"
 }

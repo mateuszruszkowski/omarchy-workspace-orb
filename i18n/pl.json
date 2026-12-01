@@ -4,5 +4,18 @@
   "row.empty": "Pusty pulpit",
   "row.count": "%1 ×%2",
   "row.read": "Pulpit %1, %2",
-  "unknownApp": "Aplikacja"
+  "unknownApp": "Aplikacja",
+  "settings.open": "Ustawienia kółka pulpitów",
+  "settings.title": "Kółko pulpitów",
+  "settings.size": "Średnica kółka",
+  "settings.opacity": "Krycie w spoczynku",
+  "settings.reach": "Zasięg od krawędzi",
+  "settings.zoom": "Rozmiar po zbliżeniu",
+  "settings.dwell": "Otwieraj po najechaniu",
+  "settings.delay": "Czas najechania",
+  "settings.reset": "Przywróć domyślne",
+  "settings.pixels": "%1 px",
+  "settings.percent": "%1%",
+  "settings.diameters": "%1% średnicy",
+  "settings.seconds": "%1 s"
 }

@@ -2,10 +2,26 @@
   "schemaVersion": 1,
   "id": "matt.workspace-orb",
   "name": "Workspace Orb",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "matt",
   "description": "A movable workspace and application picker on each monitor.",
-  "kinds": ["panel"],
+  "kinds": [
+    "bar-widget",
+    "panel",
+    "service"
+  ],
   "keepLoaded": true,
-  "entryPoints": { "panel": "Panel.qml" }
+  "entryPoints": {
+    "panel": "Panel.qml",
+    "barWidget": "BarWidget.qml",
+    "service": "Preferences.qml"
+  },
+  "license": "MIT",
+  "barWidget": {
+    "displayName": "Workspace Orb",
+    "description": "Adjust workspace orb size, proximity and hover activation",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "centerEnd"
+  }
 }

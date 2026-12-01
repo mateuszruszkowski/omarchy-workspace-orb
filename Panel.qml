@@ -8,8 +8,14 @@ import "Workspaces.js" as Workspaces
 
 Item {
     id: root
+    property var service: null
     property var rules: []
     Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+    CursorPosition {
+        id: cursor
+        enabled: !!root.service && (root.service.zoomPercent > 100 || root.service.dwellEnabled)
+    }
 
     function applicationName(appId) {
         if (!appId) return strings.t("unknownApp")
@@ -51,6 +57,9 @@ Item {
             required property var modelData
             screen: modelData
             readonly property var monitor: Hyprland.monitors.values.find(output => output.name === modelData.name) || null
+            preferences: root.service
+            cursorLocal: monitor ? Qt.point(cursor.position.x - monitor.x, cursor.position.y - monitor.y)
+                                 : Qt.point(-100000, -100000)
             activeId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
             entries: expanded ? Workspaces.rowsFor(monitor, root.rules, Hyprland.workspaces.values,
                                                    Hyprland.toplevels.values, root.applicationName) : []

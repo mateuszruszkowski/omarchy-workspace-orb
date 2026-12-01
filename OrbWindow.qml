@@ -10,17 +10,46 @@ PanelWindow {
   required property var entries
   required property int activeId
   required property point savedPosition
+  property var preferences: null
+  property point cursorLocal: Qt.point(-100000, -100000)
   property bool expanded: false
+  property bool dwellBlocked: false
   signal positionSaved(real nx, real ny)
   signal chosen(int workspaceId)
 
-  readonly property int diameter: Commons.Style.space(42)
+  readonly property int diameter: Commons.Style.space(preferences?.baseSize ?? 42)
   readonly property int maxX: Math.max(0, (screen?.width ?? 0) - diameter)
   readonly property int maxY: Math.max(0, (screen?.height ?? 0) - diameter)
   readonly property int orbX: pointer.dragging ? pointer.dragPosition.x : Math.round(savedPosition.x < 0
     ? Math.max(0, maxX - Commons.Style.space(18)) : clamp(savedPosition.x, 0, 1) * maxX)
   readonly property int orbY: pointer.dragging ? pointer.dragPosition.y : Math.round(savedPosition.y < 0
     ? Math.min(maxY, Commons.Style.bar.sizeHorizontal + Commons.Style.space(14)) : clamp(savedPosition.y, 0, 1) * maxY)
+  readonly property real reach: diameter * (preferences?.reachPercent ?? 100) / 100
+  readonly property real cursorDistance: Math.hypot(cursorLocal.x - orbX - diameter / 2,
+                                                     cursorLocal.y - orbY - diameter / 2)
+  readonly property bool magnified: cursorDistance <= diameter / 2 + reach
+                                    || pointer.containsMouse || pointer.pressed || expanded
+  readonly property int faceSize: Math.min(width, height, Math.round(diameter *
+      (magnified ? (preferences?.zoomPercent ?? 150) / 100 : 1)))
+  readonly property bool cursorOverFace: containsPoint(cursorLocal.x, cursorLocal.y)
+  readonly property bool mouseOverFace: pointer.containsMouse && containsPoint(pointer.mouseX, pointer.mouseY)
+  readonly property bool dwellReady: (preferences?.dwellEnabled ?? true) && mouseOverFace
+                                     && !pointer.pressed && !pointer.dragging && !expanded && !dwellBlocked
+
+  function containsPoint(x, y) {
+    return Math.hypot(x - knob.x - knob.width / 2, y - knob.y - knob.height / 2) <= knob.width / 2
+  }
+  function rearmAfterExit() {
+    if (!expanded && !pointer.pressed && !cursorOverFace && !mouseOverFace) dwellBlocked = false
+  }
+  onCursorOverFaceChanged: rearmAfterExit()
+  onMouseOverFaceChanged: rearmAfterExit()
+
+  Timer {
+    interval: root.preferences?.dwellMs ?? 2000
+    running: root.dwellReady
+    onTriggered: if (root.dwellReady) root.expanded = true
+  }
   readonly property color ink: Commons.Color.popups.text
   readonly property color accent: Commons.Color.accent
   readonly property string currentNumber: activeId > 0 ? Commons.I18n.formatNumber(activeId) : "·"
@@ -47,13 +76,14 @@ PanelWindow {
 
   Rectangle {
     id: knob
-    x: root.orbX
-    y: root.orbY
-    width: root.diameter
-    height: root.diameter
+    x: root.clamp(Math.round(root.orbX + (root.diameter - width) / 2), 0, root.width - width)
+    y: root.clamp(Math.round(root.orbY + (root.diameter - height) / 2), 0, root.height - height)
+    width: root.faceSize
+    height: root.faceSize
     readonly property bool hot: pointer.containsMouse || root.expanded
     radius: width / 2
-    color: Commons.Util.alpha(Commons.Color.background, hot ? 0.94 : 0.74)
+    readonly property real idleAlpha: (root.preferences?.idleOpacity ?? 74) / 100
+    color: Commons.Util.alpha(Commons.Color.background, hot ? Math.max(idleAlpha, 0.94) : idleAlpha)
     border.width: 1
     border.color: Commons.Util.alpha(root.accent, hot ? 0.93 : 0.55)
     Accessible.role: Accessible.Button
@@ -63,7 +93,7 @@ PanelWindow {
       anchors.centerIn: parent
       text: root.currentNumber
       color: root.ink
-      font.pixelSize: Commons.Style.font.heading
+      font.pixelSize: Math.max(1, Math.round(Commons.Style.font.heading * knob.width / Commons.Style.space(42)))
       font.weight: Font.DemiBold
     }
   }
@@ -93,6 +123,7 @@ PanelWindow {
     }
     onReleased: function(event) {
       if (dragging) {
+        root.dwellBlocked = true
         const x = root.clamp(origin.x + event.x - start.x, 0, root.maxX)
         const y = root.clamp(origin.y + event.y - start.y, 0, root.maxY)
         root.positionSaved(x / Math.max(1, root.maxX), y / Math.max(1, root.maxY))
@@ -104,7 +135,12 @@ PanelWindow {
     onCanceled: dragging = false
   }
 
-  onExpandedChanged: if (expanded) Qt.callLater(() => surface.forceActiveFocus())
+  onExpandedChanged: {
+    // Closing a popup returns pointer focus to the orb even without a mouse move.
+    // Wait for an actual exit before a stationary pointer can open it again.
+    dwellBlocked = expanded || cursorOverFace || mouseOverFace
+    if (expanded) Qt.callLater(() => surface.forceActiveFocus())
+  }
 
   PanelWindow {
     id: overlay
@@ -129,15 +165,15 @@ PanelWindow {
         id: card
         readonly property int pad: Commons.Style.space(10)
         readonly property int gap: Commons.Style.space(8)
-        readonly property int below: root.orbY + root.diameter + gap
+        readonly property int below: knob.y + knob.height + gap
         readonly property int roomBelow: Math.max(0, surface.height - below - gap)
-        readonly property int roomAbove: Math.max(0, root.orbY - 2 * gap)
+        readonly property int roomAbove: Math.max(0, knob.y - 2 * gap)
         readonly property bool openBelow: naturalHeight <= roomBelow || roomBelow >= roomAbove
         readonly property real naturalHeight: pad * 2 + header.height + gap + rows.implicitHeight
         width: Math.min(Commons.Style.space(320), Math.max(1, surface.width - 2 * gap))
         height: Math.min(naturalHeight, openBelow ? roomBelow : roomAbove)
-        x: root.clamp(root.orbX + root.diameter - width, gap, surface.width - width - gap)
-        y: openBelow ? below : root.orbY - gap - height
+        x: root.clamp(knob.x + knob.width - width, gap, surface.width - width - gap)
+        y: openBelow ? below : knob.y - gap - height
         color: Commons.Util.alpha(Commons.Color.popups.background, 1)
         border.width: 1
         border.color: Commons.Util.alpha(Commons.Color.popups.border, 0.54)
