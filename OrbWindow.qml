@@ -15,6 +15,9 @@ PanelWindow {
   property var preferences: null
   property point cursorLocal: Qt.point(-100000, -100000)
   property bool expanded: false
+  property bool windowDrag: false
+  property bool showingDisplays: false
+  property var monitors: []
   property bool dwellBlocked: false
   signal positionSaved(real nx, real ny)
   signal chosen(int workspaceId)
@@ -48,7 +51,7 @@ PanelWindow {
   readonly property bool mouseOverFace: pointer.overFace
   readonly property bool orbPressed: (pointer.pressed && pointer.startedOnOrb)
                                     || (popupPointer.pressed && popupPointer.startedOnOrb)
-  readonly property bool dwellReady: (preferences?.dwellEnabled ?? true) && mouseOverFace && previewOption === ""
+  readonly property bool dwellReady: !windowDrag && (preferences?.dwellEnabled ?? true) && mouseOverFace && previewOption === ""
                                      && !pointer.pressed && !popupPointer.pressed && !expanded && !dwellBlocked
 
   function faceDistance(x, y) {
@@ -56,6 +59,14 @@ PanelWindow {
   }
   function containsPoint(x, y) {
     return faceDistance(x, y) <= 0
+  }
+  function monitorAtPoint(x, y) {
+    if (!expanded || !windowDrag || !list.contains(list.mapFromItem(surface, x, y))) return null
+    for (let i = 0; i < targets.count; ++i) {
+      const row = targets.itemAt(i)
+      if (row && row.contains(row.mapFromItem(surface, x, y))) return row.modelData
+    }
+    return null
   }
   function dismissIfDistant(x, y) {
     if (!expanded || orbPressed || card.reveal < 1) return
@@ -262,8 +273,9 @@ PanelWindow {
   onExpandedChanged: {
     // Closing a popup returns pointer focus to the orb even without a mouse move.
     // Wait for an actual exit before a stationary pointer can open it again.
+    if (expanded) showingDisplays = windowDrag
     dwellBlocked = expanded || cursorOverFace || mouseOverFace || popupPointer.overFace
-    if (expanded) Qt.callLater(() => { if (expanded) surface.forceActiveFocus() })
+    if (expanded && !windowDrag) Qt.callLater(() => { if (expanded && !windowDrag) surface.forceActiveFocus() })
   }
 
   PanelWindow {
@@ -275,26 +287,27 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "matt-workspace-orb-popup"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.expanded ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: root.expanded && !root.windowDrag ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     // Let clicks reach the desktop while the card fades out.
-    mask: Region { item: surface.enabled ? surface : null }
+    mask: Region { item: surface.enabled && !root.windowDrag ? surface : null }
 
     Item {
       id: surface
       anchors.fill: parent
       enabled: root.expanded || popupPointer.pressed
-      focus: root.expanded
+      focus: root.expanded && !root.windowDrag
       Keys.onEscapePressed: root.expanded = false
       HoverHandler {
         id: popupHover
         blocking: false
+        enabled: !root.windowDrag
         function dismissAtPointer() {
           if (hovered) root.dismissIfDistant(point.position.x, point.position.y)
         }
         onPointChanged: dismissAtPointer()
         onHoveredChanged: {
           if (hovered) Qt.callLater(dismissAtPointer)
-          else if (!popupPointer.pressed && !root.orbPressed) root.expanded = false
+          else if (!root.windowDrag && !popupPointer.pressed && !root.orbPressed) root.expanded = false
         }
       }
       OrbPointer { id: popupPointer; insidePopup: true }
@@ -349,7 +362,7 @@ PanelWindow {
           Label {
             id: title
             anchors { left: parent.left; leftMargin: Commons.Style.space(6); verticalCenter: parent.verticalCenter }
-            text: strings.t("panel.title")
+            text: strings.t(root.showingDisplays ? "drop.title" : "panel.title")
             font.pixelSize: Commons.Style.font.title
             font.weight: Font.DemiBold
           }
@@ -357,7 +370,7 @@ PanelWindow {
             id: output
             anchors { left: title.right; right: parent.right; margins: Commons.Style.space(6); verticalCenter: parent.verticalCenter }
             horizontalAlignment: Commons.I18n.rightToLeft ? Text.AlignLeft : Text.AlignRight
-            text: root.screen ? root.screen.name : ""
+            text: root.showingDisplays ? "" : root.screen?.name ?? ""
             elide: Text.ElideRight
             font.pixelSize: Commons.Style.font.bodySmall
             color: root.mutedInk
@@ -377,10 +390,60 @@ PanelWindow {
           flickableDirection: Flickable.VerticalFlick
           QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AsNeeded }
 
+          // A compositor grab owns the mouse, so wheel and touch scrolling
+          // cannot reveal offscreen displays. Scroll at either visible edge.
+          readonly property point dragPoint: mapFromItem(surface, root.cursorLocal.x, root.cursorLocal.y)
+          readonly property int scrollDirection: {
+            if (!root.windowDrag || !root.expanded || contentHeight <= height || !contains(dragPoint)) return 0
+            const edge = Math.min(Commons.Style.space(16), height / 3)
+            if (dragPoint.y < edge && !atYBeginning) return -1
+            if (dragPoint.y > height - edge && !atYEnd) return 1
+            return 0
+          }
+          Timer {
+            interval: 32
+            repeat: true
+            running: list.scrollDirection !== 0
+            onTriggered: list.contentY = root.clamp(list.contentY + list.scrollDirection * Commons.Style.space(6),
+                                                     0, Math.max(0, list.contentHeight - list.height))
+          }
+
           Column {
             id: rows
             width: list.width
             spacing: Commons.Style.space(4)
+            Repeater {
+              id: targets
+              model: root.monitors
+              Rectangle {
+                id: targetRow
+                required property var modelData
+                readonly property bool pointed: list.contains(list.dragPoint) && list.dragPoint.x >= x
+                    && list.dragPoint.x < x + width && list.dragPoint.y + list.contentY >= y
+                    && list.dragPoint.y + list.contentY < y + height
+                width: rows.width
+                height: Commons.Style.space(45)
+                radius: Commons.Style.space(8)
+                color: Commons.Util.alpha(pointed ? root.accent : root.ink, pointed ? 0.18 : 0.035)
+                border.width: pointed ? 1 : 0
+                border.color: root.rimColor
+                Label {
+                  anchors { left: parent.left; right: workspace.left; margins: Commons.Style.space(11); verticalCenter: parent.verticalCenter }
+                  text: targetRow.modelData.name
+                  elide: Text.ElideRight
+                  color: targetRow.pointed ? root.accent : root.ink
+                  font.weight: Font.DemiBold
+                }
+                Label {
+                  id: workspace
+                  anchors { right: parent.right; rightMargin: Commons.Style.space(11); verticalCenter: parent.verticalCenter }
+                  readonly property var active: targetRow.modelData.activeWorkspace
+                  text: active ? strings.t("drop.workspace").arg(active.name || Commons.I18n.formatNumber(active.id)) : ""
+                  color: root.mutedInk
+                  font.pixelSize: Commons.Style.font.bodySmall
+                }
+              }
+            }
             Repeater {
               model: root.entries
               Rectangle {

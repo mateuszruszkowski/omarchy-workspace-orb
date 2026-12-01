@@ -20,6 +20,8 @@ The second command puts the settings icon immediately after the built-in clock. 
 ## Using the orb
 
 - Drag the circle to place it anywhere on its monitor. It stays where you release it. Each output remembers its own position.
+- To send a window to another display, hold **Super + left mouse button** on the window and drag the pointer onto an orb. A list shows each connected display and its current workspace. Point at a display and release to move the window there. You can release either Super or the button first. Escape or release outside a display row to finish the drag without sending the window.
+- Display drops use Omarchy’s standard Super + left mouse binding on Hyprland with Lua configuration. The plugin attaches when it loads. Ordinary window drags, the workspace picker and the separate Super + Alt workspace overview keep their usual gestures.
 - The list stays open as you move between the orb and its rows. Move more than 50 logical pixels away from both the card and the orb to dismiss it without clicking.
 - Moving the pointer to another monitor also dismisses the list. You can type in the window under the pointer there when focus follows the mouse. Esc or a click outside the card on the same monitor also closes the list.
 - Open the gear beside the clock and drag a slider. Watch the orbs change on every monitor while the mouse button is down. The distance slider outlines the detection area, the zoom slider shows the enlarged circle, and the delay slider previews the countdown. Releasing the slider keeps the value.
@@ -47,10 +49,11 @@ Updates follow the repository’s default branch. Tagged versions and their note
 
 ## Development
 
-Clone the repository and run the checks from its root. The model tests use Node.js built-ins and synthetic inputs. Manifest validation uses an installed copy of Omarchy.
+Clone the repository and run the checks from its root. The model tests use Node.js built-ins. The compositor callback tests use Lua 5.4 and synthetic windows and monitors. Manifest validation uses an installed copy of Omarchy.
 
 ```sh
 node --test
+lua tests/window-drop.lua
 omarchy plugin validate .
 ```
 

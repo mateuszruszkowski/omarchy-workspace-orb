@@ -15,8 +15,25 @@ Item {
 
     CursorPosition {
         id: cursor
-        trackingPopup: root.openOrb !== null
+        trackingPopup: root.openOrb !== null || drag.grab !== null
         enabled: trackingPopup || (!!root.service && (root.service.zoomPercent > 100 || root.service.dwellEnabled))
+    }
+
+    WindowDrag {
+        id: drag
+        onBegan: (x, y) => {
+            const startsOnOrb = orbs.instances.some(orb => orb.monitor &&
+                orb.containsPoint(x - orb.monitor.x, y - orb.monitor.y))
+            if (root.openOrb) root.openOrb.expanded = false
+            if (startsOnOrb) cancel()
+        }
+        onReleased: (x, y) => {
+            const orb = root.openOrb
+            if (!orb?.monitor) return
+            drop(orb.monitorAtPoint(x - orb.monitor.x, y - orb.monitor.y))
+            orb.expanded = false
+        }
+        onCanceled: if (root.openOrb) root.openOrb.expanded = false
     }
 
     function applicationName(appId) {
@@ -50,7 +67,7 @@ Item {
         function onFocusedMonitorChanged() {
             const orb = root.openOrb
             const monitor = Hyprland.focusedMonitor
-            if (orb && !orb.orbPressed && monitor && monitor.name !== orb.screen?.name) orb.expanded = false
+            if (orb && !orb.windowDrag && !orb.orbPressed && monitor && monitor.name !== orb.screen?.name) orb.expanded = false
         }
         function onRawEvent(event) {
             if (["configreloaded", "monitoraddedv2", "monitorremoved"].includes(event.name)) query.refresh()
@@ -58,6 +75,7 @@ Item {
     }
 
     Variants {
+        id: orbs
         model: Quickshell.screens.filter(screen => screen.name && screen.name !== "FALLBACK")
         delegate: OrbWindow {
             id: orb
@@ -65,9 +83,14 @@ Item {
             screen: modelData
             readonly property var monitor: Hyprland.monitors.values.find(output => output.name === modelData.name) || null
             preferences: root.service
+            windowDrag: drag.grab !== null
+            monitors: showingDisplays && cardVisible ? Hyprland.monitors.values
+                .filter(output => Quickshell.screens.some(s => s.name === output.name && s.name !== "FALLBACK"))
+                .sort((a, b) => a.x - b.x || a.y - b.y || a.id - b.id) : []
             cursorLocal: monitor ? Qt.point(cursor.position.x - monitor.x, cursor.position.y - monitor.y)
                                  : Qt.point(-100000, -100000)
             onCursorLocalChanged: {
+                if (windowDrag && monitor && screen && containsPoint(cursorLocal.x, cursorLocal.y) && !expanded) expanded = true
                 if (!expanded || orbPressed || !monitor || !screen || !cursor.lastMoved) return
                 if (cursorLocal.x < 0 || cursorLocal.y < 0 || cursorLocal.x >= screen.width || cursorLocal.y >= screen.height) {
                     expanded = false
@@ -76,7 +99,7 @@ Item {
                 }
             }
             activeId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
-            entries: cardVisible ? Workspaces.rowsFor(monitor, root.rules, Hyprland.workspaces.values,
+            entries: cardVisible && !showingDisplays ? Workspaces.rowsFor(monitor, root.rules, Hyprland.workspaces.values,
                                                    Hyprland.toplevels.values, root.applicationName) : []
             savedPosition: placement.relativePosition
             Settings {
@@ -92,16 +115,18 @@ Item {
                     const previous = root.openOrb
                     root.openOrb = orb
                     if (previous && previous !== orb) previous.expanded = false
-                    query.refresh()
+                    if (!windowDrag) query.refresh()
                     Hyprland.refreshMonitors()
-                    Hyprland.refreshWorkspaces()
-                    Hyprland.refreshToplevels()
+                    if (!windowDrag) {
+                        Hyprland.refreshWorkspaces()
+                        Hyprland.refreshToplevels()
+                    }
                 } else if (root.openOrb === orb) {
                     root.openOrb = null
                 }
             }
             onChosen: workspaceId => {
-                if (!expanded || !Number.isInteger(workspaceId) || workspaceId < 1 ||
+                if (!expanded || windowDrag || !Number.isInteger(workspaceId) || workspaceId < 1 ||
                     !entries.some(row => row.id === workspaceId)) return
                 Hyprland.dispatch(Hyprland.usingLua ? 'hl.dsp.focus({ workspace = "' + workspaceId + '" })'
                                                     : "workspace " + workspaceId)

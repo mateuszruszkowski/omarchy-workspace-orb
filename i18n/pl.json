@@ -18,5 +18,7 @@
   "settings.percent": "%1%",
   "settings.diameters": "%1% średnicy",
   "settings.seconds": "%1 s",
-  "settings.immediate": "Od razu"
+  "settings.immediate": "Od razu",
+  "drop.title": "Przenieś okno na ekran",
+  "drop.workspace": "Pulpit %1"
 }

@@ -18,5 +18,7 @@
   "settings.percent": "%1%",
   "settings.diameters": "%1% of diameter",
   "settings.seconds": "%1 s",
-  "settings.immediate": "Immediately"
+  "settings.immediate": "Immediately",
+  "drop.title": "Move window to display",
+  "drop.workspace": "Workspace %1"
 }
