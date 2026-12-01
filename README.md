@@ -1,6 +1,6 @@
 # Workspace Orb
 
-A small translucent circle shows the active workspace on each monitor. Move the pointer near it and the circle grows around its number. On hover, a soft mint edge sweeps diagonally from the lower left to the upper right, filling the circle with emerald green. When the sweep finishes, the workspace list opens. Click to open it immediately, then select a row to switch. Assigned empty workspaces appear in the list too.
+A small translucent circle shows the active workspace on each monitor. Move the pointer near it and the circle grows around its number. On hover, a thin green ring runs clockwise around the number. When the ring completes, the workspace list opens. Click to open it immediately, then select a row to switch. Assigned empty workspaces appear in the list too.
 
 ![Workspace Orb on a sample display, showing the active workspace and the applications on each workspace](docs/preview.png)
 
@@ -20,7 +20,8 @@ The second command puts the settings icon immediately after the built-in clock. 
 ## Using the orb
 
 - Drag the circle to place it anywhere on its monitor. It stays where you release it. Each output remembers its own position.
-- Moving the pointer to another monitor dismisses the list. You can type in the window under the pointer there when focus follows the mouse. Esc or a click outside the card on the same monitor also closes the list.
+- The list stays open as you move between the orb and its rows. Move more than 50 logical pixels away from both the card and the orb to dismiss it without clicking.
+- Moving the pointer to another monitor also dismisses the list. You can type in the window under the pointer there when focus follows the mouse. Esc or a click outside the card on the same monitor also closes the list.
 - Open the gear beside the clock and drag a slider. Watch the orbs change on every monitor while the mouse button is down. The distance slider outlines the detection area, the zoom slider shows the enlarged circle, and the delay slider previews the countdown. Releasing the slider keeps the value.
 - The orb and workspace card use dark glass and emerald accents. With Omarchy’s reduced motion enabled, size and menu transitions are immediate. Hover still uses your selected delay.
 
