@@ -1,6 +1,6 @@
 # Workspace Orb
 
-A small translucent circle shows the active workspace on each monitor. Move the pointer near it and the circle grows around its number. Hover and a green gradient fills the circle from the bottom. When it reaches the top, the workspace list opens. Click to open it immediately, then select a row to switch. Assigned empty workspaces appear in the list too.
+A small translucent circle shows the active workspace on each monitor. Move the pointer near it and the circle grows around its number. On hover, a soft mint edge sweeps diagonally from the lower left to the upper right, filling the circle with emerald green. When the sweep finishes, the workspace list opens. Click to open it immediately, then select a row to switch. Assigned empty workspaces appear in the list too.
 
 ![Workspace Orb on a sample display, showing the active workspace and the applications on each workspace](docs/preview.png)
 
