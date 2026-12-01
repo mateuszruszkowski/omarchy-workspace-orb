@@ -1,8 +1,10 @@
 # Workspace Orb
 
-A small translucent circle shows the active workspace on each monitor. Move the pointer near it to enlarge it, then click or hover for two seconds to see that monitor’s workspaces and the apps on each one. Select a row to switch. Assigned empty workspaces appear in the list too.
+A small translucent circle shows the active workspace on each monitor. Move the pointer near it and the circle grows around its number. Click to see that monitor’s workspaces and apps, or let the green ring fill for two seconds. Select a row to switch. Assigned empty workspaces appear in the list too.
 
 ![Workspace Orb on a sample display, showing the active workspace and the applications on each workspace](docs/preview.png)
+
+[Watch the hover and menu animation](docs/motion.webp)
 
 ## Install on Omarchy
 
@@ -19,7 +21,8 @@ The second command puts the settings icon immediately after the built-in clock. 
 
 - Drag the circle to place it anywhere on its monitor. It stays where you release it. Each output remembers its own position.
 - Click the circle for immediate access, or leave the pointer on the visible circle until the workspace list opens. Choose a row to switch. Esc or a click outside the card on the same monitor closes the list.
-- Open the small settings icon beside the clock to change the orb on every monitor. Preferences take effect immediately and persist across shell restarts.
+- Open the gear beside the clock and drag a slider. Watch the orbs change on every monitor while the mouse button is down. The distance slider outlines the detection area, the zoom slider shows the enlarged circle, and the delay slider previews the countdown. Releasing the slider keeps the value.
+- The orb and workspace card use dark glass and emerald accents. With Omarchy’s reduced motion enabled, size and menu transitions are immediate. Hover still uses your selected delay.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
@@ -30,7 +33,7 @@ The second command puts the settings icon immediately after the built-in clock. 
 | Open on hover | On | Opens the workspace list while the pointer rests on the visible circle |
 | Hover delay | 2 s | Time on the circle before the list opens |
 
-Workspace numbers come from Hyprland’s current workspace ownership and numeric workspace rules assigned to an output by name or description. Window counts group applications by their desktop-entry display name. The plugin ships English and Polish labels and uses the active Omarchy theme.
+Workspace numbers come from Hyprland’s current workspace ownership and numeric workspace rules assigned to an output by name or description. Window counts group applications by their desktop-entry display name. The plugin ships English and Polish labels. Its typography, scale, and settings panel follow the active Omarchy theme.
 
 ## Update or disable
 

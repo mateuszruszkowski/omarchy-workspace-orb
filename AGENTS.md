@@ -16,9 +16,9 @@ Run `node --test` and `omarchy plugin validate .` from the repository root. CI r
 
 1. On two outputs with distinct workspace assignments, select an empty workspace from each orb. Check that the other monitor keeps its workspace. Return both to their original workspaces.
 2. Approach the orb, click in the transparent area outside its visible boundary, then click its enlarged edge. Check which application receives each click.
-3. Hover briefly and leave, then hover for the full delay. Dismiss with Esc while still over the orb and confirm it stays closed until a new hover. Repeat with hover activation disabled.
+3. Hover briefly and leave. Verify the progress ring cancels, then hover for the full delay. Dismiss with Esc while still over the orb and confirm it stays closed until a new hover. Repeat with hover activation disabled. With reduced motion enabled, verify the orb and menu change immediately and hover still waits the configured delay.
 4. Drag to an edge and release. Look for any positional jump or drop animation. Open the list there and verify that it fits on screen.
-5. Change a setting from the clock icon. Check both monitors, restart or reload the plugin in a test session, and verify that preferences and positions persist.
+5. Hold each settings slider at two different values before releasing. Check both monitors for changes to size, opacity, detection radius, zoom and countdown. Release the slider or close the settings card and verify the preview clears. Reload the plugin in a test session and verify preferences and positions persist.
 
 ## Release
 
