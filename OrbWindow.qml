@@ -133,6 +133,8 @@ PanelWindow {
       anchors.fill: parent
       anchors.margins: knob.border.width
       radius: width / 2
+      rotation: 45
+      antialiasing: true
       visible: progress > 0
       readonly property bool preview: root.previewOption === "dwellMs"
       property real progress: 0
@@ -170,14 +172,14 @@ PanelWindow {
       gradient: Gradient {
         GradientStop {
           position: 1 - countdown.progress
-          color: "#006aeea6"
+          color: "#0086efb6"
         }
         GradientStop {
-          position: 1 - countdown.progress + Math.min(countdown.progress / 3, 0.07)
-          color: "#b06aeea6"
+          position: 1 - countdown.progress + Math.min(countdown.progress / 3, 0.085)
+          color: "#a686efb6"
         }
-        GradientStop { position: 1 - 0.6 * countdown.progress; color: "#9930c575" }
-        GradientStop { position: 1; color: "#b010884d" }
+        GradientStop { position: 1 - 0.6 * countdown.progress; color: "#a12bb96c" }
+        GradientStop { position: 1; color: "#bd0c603a" }
       }
     }
 
